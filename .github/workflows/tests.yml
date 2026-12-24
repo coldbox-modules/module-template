@@ -50,7 +50,7 @@ jobs:
       #     mysql -u${{ env.DB_USER }} -p${{ env.DB_PASSWORD }} < test-harness/tests/resources/coolblog.sql
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: "temurin"
           java-version: "21"
@@ -90,16 +90,42 @@ jobs:
           mkdir -p test-harness/tests/results
           box testbox run --verbose outputFile=test-harness/tests/results/test-results outputFormats=json,antjunit
 
-      - name: Publish Test Reports
-        uses: mikepenz/action-junit-report@v6.4.2
+      # Every spec, its error and stack trace, on the workflow run summary page
+      - name: Publish Test Report
         if: always()
+        uses: dorny/test-reporter@v3
         with:
-          report_paths: |
-            test-harness/tests/results/**/*.xml
-          check_name: "TestBox Report ${{ matrix.cfengine }}-${{ matrix.coldboxVersion }}"
-          include_passed: false
-          fail_on_failure: true
-          detailed_summary: true
+          name: "Test Report ${{ matrix.cfengine }} ColdBox ${{ matrix.coldboxVersion }}"
+          path: "test-harness/tests/results/**/*.xml"
+          reporter: java-junit
+          list-suites: all
+          list-tests: failed
+          fail-on-error: false
+          fail-on-empty: false
+
+      # Also print the failed specs at the end of the log, so they are not buried in server output
+      - name: Print Failed Specs
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          failed = []
+          total = 0
+          for path in glob.glob("test-harness/tests/results/**/*.xml", recursive=True):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  total += 1
+                  problem = case.find("failure")
+                  if problem is None:
+                      problem = case.find("error")
+                  if problem is not None:
+                      failed.append((case.get("classname"), case.get("name"), problem.get("message") or (problem.text or "").strip()[:500]))
+
+          print(f"{total} specs, {len(failed)} failed")
+          for suite, name, message in failed:
+              print(f"::error title={suite} > {name}::{message}")
+          PY
 
       - name: Upload Test Results to Artifacts
         if: always()

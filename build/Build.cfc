@@ -65,11 +65,6 @@ component {
 		buildID = createUUID(),
 		branch  = "development"
 	){
-		// If branch == development, then we are building a snapshot
-		if ( branch == "development" ) {
-			arguments.version = arguments.version & "-snapshot";
-		}
-
 		// Create project mapping
 		fileSystemUtil.createMapping( arguments.projectName, variables.cwd );
 
