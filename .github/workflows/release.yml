@@ -21,7 +21,8 @@ on:
 env:
   MODULE_ID: ${{ github.event.repository.name }}
   JDK: 21
-  SNAPSHOT: ${{ inputs.snapshot || false }}
+  # The development branch is always a snapshot, even on a manual trigger
+  SNAPSHOT: ${{ inputs.snapshot || github.ref == 'refs/heads/development' }}
   BUILD_ID: ${{ github.run_number }}
 
 jobs:
@@ -43,11 +44,11 @@ jobs:
       - name: Setup CommandBox
         uses: ortus-boxlang/setup-boxlang@main
         with:
-          with-commandbox: true
+          legacy-commandbox: true
           forgeboxAPIKey: ${{ secrets.FORGEBOX_TOKEN }}
 
       - name: Setup Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: "temurin"
           java-version: ${{ env.JDK }}
@@ -55,15 +56,20 @@ jobs:
       - name: "Setup Environment Variables For Build Process"
         id: current_version
         run: |
-          echo "VERSION=`cat box.json | jq '.version' -r`" >> $GITHUB_ENV
-          box package set version=@build.version@+@build.number@
-          # master or snapshot
-          echo "Github Ref is $GITHUB_REF"
-          echo "BRANCH=master" >> $GITHUB_ENV
-          if [ $GITHUB_REF == 'refs/heads/development' ]
+          VERSION=$(jq -r '.version' box.json)
+          # Snapshot: <version>-snapshot
+          # Release:  <version>, with <version>+<build number> in box.json
+          if [ "$SNAPSHOT" == "true" ]
           then
-            echo "BRANCH=development" >> $GITHUB_ENV
+            VERSION="${VERSION}-snapshot"
+            BRANCH=development
+            box package set version=@build.version@
+          else
+            BRANCH=master
+            box package set version=@build.version@+@build.number@
           fi
+          echo "VERSION=${VERSION}" >> $GITHUB_ENV
+          echo "BRANCH=${BRANCH}" >> $GITHUB_ENV
 
       - name: Update changelog [unreleased] with latest version
         uses: thomaseizinger/keep-a-changelog-new-release@3.1.0
@@ -80,7 +86,7 @@ jobs:
           box task run taskfile=build/Build target=run :version=${{ env.VERSION }} :projectName=${{ env.MODULE_ID }} :buildID=${{ env.BUILD_ID }} :branch=${{ env.BRANCH }}
 
       - name: Commit Changelog [unreleased] with latest version
-        uses: EndBug/add-and-commit@v11.0.0
+        uses: EndBug/add-and-commit@v11
         if: env.SNAPSHOT == 'false'
         with:
           author_name: Github Actions
@@ -106,26 +112,20 @@ jobs:
             changelog.md
 
       - name: Upload Binaries to S3
-        uses: jakejarvis/s3-sync-action@master
-        with:
-          args: --acl public-read
         env:
-          AWS_S3_BUCKET: "downloads.ortussolutions.com"
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_ACCESS_SECRET }}
-          SOURCE_DIR: ".artifacts/${{ env.MODULE_ID }}"
-          DEST_DIR: "ortussolutions/coldbox-modules/${{ env.MODULE_ID }}"
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 sync ".artifacts/${{ env.MODULE_ID }}" "s3://downloads.ortussolutions.com/ortussolutions/coldbox-modules/${{ env.MODULE_ID }}" --acl public-read --no-progress
 
       - name: Upload API Docs to S3
-        uses: jakejarvis/s3-sync-action@master
-        with:
-          args: --acl public-read
         env:
-          AWS_S3_BUCKET: "apidocs.ortussolutions.com"
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_ACCESS_SECRET }}
-          SOURCE_DIR: ".tmp/apidocs"
-          DEST_DIR: "coldbox-modules/${{ env.MODULE_ID }}/${{ env.VERSION }}"
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 sync ".tmp/apidocs" "s3://apidocs.ortussolutions.com/coldbox-modules/${{ env.MODULE_ID }}/${{ env.VERSION }}" --acl public-read --no-progress
 
       - name: Publish To ForgeBox
         run: |
@@ -134,7 +134,7 @@ jobs:
           box forgebox publish --force
 
       - name: Create Github Release
-        uses: taiki-e/create-gh-release-action@v1.9.1
+        uses: taiki-e/create-gh-release-action@v1.12.0
         continue-on-error: true
         if: env.SNAPSHOT == 'false'
         with:
@@ -178,7 +178,7 @@ jobs:
       - name: Setup CommandBox
         uses: ortus-boxlang/setup-boxlang@main
         with:
-          with-commandbox: true
+          legacy-commandbox: true
           forgeboxAPIKey: ${{ secrets.FORGEBOX_TOKEN }}
 
       - name: Download build artifacts
@@ -199,7 +199,7 @@ jobs:
 
       # Commit it back to development
       - name: Commit Version Bump
-        uses: EndBug/add-and-commit@v11.0.0
+        uses: EndBug/add-and-commit@v11
         with:
           author_name: Github Actions
           author_email: info@ortussolutions.com

@@ -1,12 +1,7 @@
 name: Pull Requests
 
+# Only on pull_request, so a branch with an open PR is not built twice
 on:
-  push:
-    branches-ignore:
-      - "main"
-      - "master"
-      - "development"
-      - "releases/v*"
   pull_request:
     branches:
       - "releases/v*"
