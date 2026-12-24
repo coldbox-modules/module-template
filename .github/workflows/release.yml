@@ -44,7 +44,7 @@ jobs:
       - name: Setup CommandBox
         uses: ortus-boxlang/setup-boxlang@main
         with:
-          with-commandbox: true
+          legacy-commandbox: true
           forgeboxAPIKey: ${{ secrets.FORGEBOX_TOKEN }}
 
       - name: Setup Java
@@ -178,7 +178,7 @@ jobs:
       - name: Setup CommandBox
         uses: ortus-boxlang/setup-boxlang@main
         with:
-          with-commandbox: true
+          legacy-commandbox: true
           forgeboxAPIKey: ${{ secrets.FORGEBOX_TOKEN }}
 
       - name: Download build artifacts

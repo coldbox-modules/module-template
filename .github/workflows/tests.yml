@@ -71,7 +71,7 @@ jobs:
       - name: Setup CommandBox CLI
         uses: ortus-boxlang/setup-boxlang@main
         with:
-          with-commandbox: true
+          legacy-commandbox: true
 
       - name: Install Dependencies
         run: |
